@@ -1,0 +1,33 @@
+[package]
+name = "stillbeat"
+version = "0.1.0"
+edition = "2024"
+description = "Motion artifact cancellation for camera PPG with an IMU noise reference, and fused heart rate tracking"
+readme = "./README.md"
+license = "BSD-3-Clause OR Apache-2.0"
+authors = ["Radzivon Bartoshyk"]
+documentation = "https://github.com/awxkee/stillbeat"
+keywords = ["ppg", "adaptive-filter", "dsp", "signal-processing", "heart-rate"]
+categories = ["science", "algorithms"]
+repository = "https://github.com/awxkee/stillbeat.git"
+rust-version = "1.94.0"
+include = ["/src/", "/README.md", "/LICENSE.md", "/LICENSE-APACHE.md"]
+
+[dependencies]
+num-traits = "0.2.19"
+pxfm = { version = "0.2.0", features = ["bessel"] }
+impiir = "0.2.0"
+filtfilt = "0.3.0"
+spikefit = "0.1.3"
+spectral_density = "0.2.5"
+quefrency = "0.1.2"
+scalet = "0.3.1"
+
+[profile.test]
+opt-level = 2
+
+[package.metadata.docs.rs]
+# To build locally:
+# RUSTDOCFLAGS="--cfg docsrs" cargo +nightly doc --all-features --no-deps --open --manifest-path ./Cargo.toml
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
