@@ -130,7 +130,8 @@ pub struct PipelineOutput<T> {
     pub artifact: Vec<T>,
     /// See [`Conditioned::activity`]. Empty when there was no reference.
     pub activity: Vec<T>,
-    /// Where the canceler was allowed to act, 0 to 1. Empty when there was no reference. When
+    /// Where the canceler was allowed to act, 0 to 1: around motion, and never inside a hole of
+    /// the PPG stream (see `gaps`). Empty when there was no reference. When
     /// `taps` is zero nothing was cancelled there after all.
     pub gate: Vec<T>,
     /// Clock offset found between PPG and reference, when it was searched for.
@@ -317,11 +318,23 @@ impl<T: StillSample> MotionPipeline<T> for DefaultPipeline<T> {
         let (cleaned, gate, taps, adapted, resets) = if channels == 0 {
             (try_to_vec(&conditioned.ppg)?, Vec::new(), 0, 0, 0)
         } else {
-            let gate = if o.gated {
+            let mut gate = if o.gated {
                 try_to_vec(&conditioned.gate)?
             } else {
                 try_vec![T::one(); n]
             };
+            // A hole in the PPG (finger lifted, camera paused) is bridged with a straight
+            // line: there is no pulse and no artifact in it, only the reference keeps moving.
+            // Cancelling there would write the reference into the output, and adapting there
+            // would pull the weights towards zero.
+            for hole in aligned.gaps.iter().filter(|g| g.stream == 0) {
+                let at = |t: f64| ((t - aligned.start) * aligned.rate).max(0.0);
+                let from = (at(hole.start).ceil() as usize).min(n);
+                let to = (at(hole.end).floor() as usize).saturating_add(1).min(n);
+                if from < to {
+                    gate[from..to].iter_mut().for_each(|g| *g = T::zero());
+                }
+            }
             let half = T::from_f64(0.5);
             let open = gate.iter().filter(|g| **g >= half).count();
             let taps = o.taps;
