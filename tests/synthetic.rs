@@ -468,6 +468,46 @@ fn a_hole_in_the_imu_stream_is_not_taken_for_motion() {
 }
 
 #[test]
+fn a_hole_in_the_ppg_is_left_alone() {
+    let recording = Scenario::linear().generate();
+    // The finger leaves the lens for three seconds in the middle of the second burst: the
+    // camera delivers nothing while the phone keeps moving.
+    let t0 = recording.ppg_t[0];
+    let (hole_start, hole_end) = (t0 + 27.0, t0 + 30.0);
+    let keep: Vec<usize> = (0..recording.ppg_t.len())
+        .filter(|&i| !(recording.ppg_t[i] > hole_start && recording.ppg_t[i] < hole_end))
+        .collect();
+    let times: Vec<f64> = keep.iter().map(|&i| recording.ppg_t[i]).collect();
+    let samples: Vec<f64> = keep.iter().map(|&i| recording.ppg[i]).collect();
+    let pipeline = Stillbeat::make_pipeline_f64(rls()).unwrap();
+    let out = pipeline
+        .execute(
+            &TimedStream::ppg(&times, &samples),
+            &[
+                TimedStream::accelerometer(&recording.accel_t, &recording.accel),
+                TimedStream::gyroscope(&recording.gyro_t, &recording.gyro),
+            ],
+        )
+        .unwrap();
+    let holes: Vec<_> = out.gaps.iter().filter(|g| g.stream == 0).collect();
+    assert_eq!(holes.len(), 1);
+    assert!(out.taps > 0, "the rest of the recording is still cancelled");
+    let inside = |i: usize| {
+        let t = out.start + i as f64 / out.rate;
+        t >= holes[0].start && t <= holes[0].end
+    };
+    let mut seen = 0;
+    for i in (0..out.cleaned.len()).filter(|&i| inside(i)) {
+        seen += 1;
+        assert_eq!(out.gate[i], 0.0, "sample {i}");
+        assert_eq!(out.artifact[i], 0.0, "sample {i}");
+    }
+    assert!(seen >= 80, "{seen}");
+    // Outside the hole the gate still opens around the motion.
+    assert!((0..out.gate.len()).any(|i| !inside(i) && out.gate[i] == 1.0));
+}
+
+#[test]
 fn f32_pipeline_agrees_with_f64() {
     let recording = Scenario::linear().generate();
     let (ppg, references) = recording.streams();

@@ -1,6 +1,6 @@
 [package]
 name = "stillbeat"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 description = "Motion artifact cancellation for camera PPG with an IMU noise reference, and fused heart rate tracking"
 readme = "./README.md"
